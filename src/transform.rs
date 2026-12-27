@@ -20,7 +20,10 @@ impl Transform for ReplaceLiterals {
         let Some(kind) = kind else { return id };
 
         if let NodeKind::Literal { .. } = &kind {
-            let children = builder.get(id).map(|n| n.children.clone()).unwrap_or_default();
+            let children = builder
+                .get(id)
+                .map(|n| n.children.clone())
+                .unwrap_or_default();
             let new_id = builder.literal(&self.new_value);
             for child in children {
                 builder.add_child(new_id, child);
@@ -37,16 +40,17 @@ pub struct EnsureBlock;
 
 impl Transform for EnsureBlock {
     fn transform(&self, builder: &mut AstBuilder, id: NodeId) -> NodeId {
-        let info = builder.get(id).map(|n| (n.kind.clone(), n.children.clone()));
-        let Some((kind, children)) = info else { return id };
+        let info = builder
+            .get(id)
+            .map(|n| (n.kind.clone(), n.children.clone()));
+        let Some((kind, children)) = info else {
+            return id;
+        };
 
         if let NodeKind::Function { name } = &kind {
-            let has_block = children.iter().any(|&c| {
-                matches!(
-                    builder.get(c).map(|n| &n.kind),
-                    Some(NodeKind::Block)
-                )
-            });
+            let has_block = children
+                .iter()
+                .any(|&c| matches!(builder.get(c).map(|n| &n.kind), Some(NodeKind::Block)));
             if !has_block {
                 let block = builder.block();
                 let func = builder.function(name);
@@ -96,7 +100,9 @@ mod tests {
         b.add_child(binop, lit);
         b.add_child(binop, id_node);
 
-        let transform = ReplaceLiterals { new_value: "1".into() };
+        let transform = ReplaceLiterals {
+            new_value: "1".into(),
+        };
         let new_lit = transform.transform(&mut b, lit);
         let node = b.get(new_lit).unwrap();
         assert!(matches!(&node.kind, NodeKind::Literal { value } if value == "1"));
@@ -106,7 +112,9 @@ mod tests {
     fn test_replace_preserves_non_literal() {
         let mut b = AstBuilder::new();
         let id_node = b.ident("x");
-        let transform = ReplaceLiterals { new_value: "1".into() };
+        let transform = ReplaceLiterals {
+            new_value: "1".into(),
+        };
         let result = transform.transform(&mut b, id_node);
         assert_eq!(result, id_node);
     }
@@ -127,7 +135,9 @@ mod tests {
     fn test_apply_transform() {
         let mut b = AstBuilder::new();
         let lit = b.literal("old");
-        let transform = ReplaceLiterals { new_value: "new".into() };
+        let transform = ReplaceLiterals {
+            new_value: "new".into(),
+        };
         let result = apply_transform(&mut b, lit, &transform);
         let node = b.get(result).unwrap();
         if let NodeKind::Literal { value } = &node.kind {

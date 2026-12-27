@@ -39,7 +39,9 @@ impl<'a> Traversal<'a> {
     }
 
     fn preorder_recursive(&self, id: NodeId, result: &mut Vec<NodeId>) {
-        let Some(node) = self.arena.get(id.as_u32() as usize) else { return };
+        let Some(node) = self.arena.get(id.as_u32() as usize) else {
+            return;
+        };
         result.push(id);
         for &child in &node.children {
             self.preorder_recursive(child, result);
@@ -53,7 +55,9 @@ impl<'a> Traversal<'a> {
     }
 
     fn postorder_recursive(&self, id: NodeId, result: &mut Vec<NodeId>) {
-        let Some(node) = self.arena.get(id.as_u32() as usize) else { return };
+        let Some(node) = self.arena.get(id.as_u32() as usize) else {
+            return;
+        };
         for &child in &node.children {
             self.postorder_recursive(child, result);
         }
@@ -65,7 +69,9 @@ impl<'a> Traversal<'a> {
         let mut queue = std::collections::VecDeque::new();
         queue.push_back(self.root);
         while let Some(id) = queue.pop_front() {
-            let Some(node) = self.arena.get(id.as_u32() as usize) else { continue };
+            let Some(node) = self.arena.get(id.as_u32() as usize) else {
+                continue;
+            };
             result.push(id);
             for &child in &node.children {
                 queue.push_back(child);
@@ -80,7 +86,9 @@ impl<'a> Traversal<'a> {
     }
 
     fn depth_recursive(&self, id: NodeId) -> usize {
-        let Some(node) = self.arena.get(id.as_u32() as usize) else { return 0 };
+        let Some(node) = self.arena.get(id.as_u32() as usize) else {
+            return 0;
+        };
         if node.children.is_empty() {
             return 1;
         }

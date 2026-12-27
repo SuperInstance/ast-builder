@@ -27,7 +27,9 @@ impl AstBuilder {
 
     /// Create a function node.
     pub fn function(&mut self, name: &str) -> NodeId {
-        self.alloc(NodeKind::Function { name: name.to_string() })
+        self.alloc(NodeKind::Function {
+            name: name.to_string(),
+        })
     }
 
     /// Create a block node.
@@ -37,7 +39,9 @@ impl AstBuilder {
 
     /// Create a variable declaration.
     pub fn var_decl(&mut self, name: &str) -> NodeId {
-        self.alloc(NodeKind::VarDecl { name: name.to_string() })
+        self.alloc(NodeKind::VarDecl {
+            name: name.to_string(),
+        })
     }
 
     /// Create a binary operation.
@@ -52,12 +56,16 @@ impl AstBuilder {
 
     /// Create a literal.
     pub fn literal(&mut self, value: &str) -> NodeId {
-        self.alloc(NodeKind::Literal { value: value.to_string() })
+        self.alloc(NodeKind::Literal {
+            value: value.to_string(),
+        })
     }
 
     /// Create an identifier.
     pub fn ident(&mut self, name: &str) -> NodeId {
-        self.alloc(NodeKind::Ident { name: name.to_string() })
+        self.alloc(NodeKind::Ident {
+            name: name.to_string(),
+        })
     }
 
     /// Create a return node.
@@ -161,8 +169,14 @@ mod tests {
         let iff = b.if_stmt();
         let wh = b.while_loop();
         assert!(matches!(b.get(v).unwrap().kind, NodeKind::VarDecl { .. }));
-        assert!(matches!(b.get(binop).unwrap().kind, NodeKind::BinaryOp { .. }));
-        assert!(matches!(b.get(unop).unwrap().kind, NodeKind::UnaryOp { .. }));
+        assert!(matches!(
+            b.get(binop).unwrap().kind,
+            NodeKind::BinaryOp { .. }
+        ));
+        assert!(matches!(
+            b.get(unop).unwrap().kind,
+            NodeKind::UnaryOp { .. }
+        ));
         assert!(matches!(b.get(ident).unwrap().kind, NodeKind::Ident { .. }));
         assert!(matches!(b.get(ret).unwrap().kind, NodeKind::Return));
         assert!(matches!(b.get(iff).unwrap().kind, NodeKind::If));

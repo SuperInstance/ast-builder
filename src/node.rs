@@ -90,7 +90,9 @@ impl AstNode {
     /// Get the node name if it has one.
     pub fn name(&self) -> Option<&str> {
         match &self.kind {
-            NodeKind::Function { name } | NodeKind::VarDecl { name } | NodeKind::Ident { name } => Some(name),
+            NodeKind::Function { name } | NodeKind::VarDecl { name } | NodeKind::Ident { name } => {
+                Some(name)
+            }
             _ => None,
         }
     }
@@ -120,7 +122,12 @@ mod tests {
 
     #[test]
     fn test_function_node() {
-        let node = AstNode::new(NodeId::new(0), NodeKind::Function { name: "main".into() });
+        let node = AstNode::new(
+            NodeId::new(0),
+            NodeKind::Function {
+                name: "main".into(),
+            },
+        );
         assert!(node.is_function());
         assert_eq!(node.name(), Some("main"));
     }

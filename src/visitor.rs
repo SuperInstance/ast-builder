@@ -132,7 +132,12 @@ mod tests {
     fn build_simple_tree() -> Vec<AstNode> {
         let mut nodes = Vec::new();
         let mut root = AstNode::new(NodeId::new(0), NodeKind::Module);
-        let mut func = AstNode::new(NodeId::new(1), NodeKind::Function { name: "main".into() });
+        let mut func = AstNode::new(
+            NodeId::new(1),
+            NodeKind::Function {
+                name: "main".into(),
+            },
+        );
         let block = AstNode::new(NodeId::new(2), NodeKind::Block);
         func.add_child(NodeId::new(2));
         root.add_child(NodeId::new(1));
