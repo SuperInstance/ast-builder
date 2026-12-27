@@ -27,28 +27,34 @@ pub trait Visitor {
 }
 
 /// Walk the AST with a visitor (pre-order + post-order).
+///
+/// Unknown child ids are skipped and each node is visited at most once.
 pub fn walk(arena: &[AstNode], root: NodeId, visitor: &mut dyn Visitor) {
-    walk_recursive(arena, root, visitor);
-}
-
-fn walk_recursive(arena: &[AstNode], id: NodeId, visitor: &mut dyn Visitor) -> VisitResult {
-    let Some(node) = arena.get(id.as_u32() as usize) else {
-        return VisitResult::Stop;
-    };
-
-    match visitor.visit_pre(node) {
-        VisitResult::Continue => {}
-        VisitResult::SkipChildren => return VisitResult::Continue,
-        VisitResult::Stop => return VisitResult::Stop,
-    }
-
-    for &child in &node.children {
-        if walk_recursive(arena, child, visitor) == VisitResult::Stop {
-            return VisitResult::Stop;
+    let mut seen = vec![false; arena.len()];
+    // A loop, not recursion: a deep tree must not overflow the stack.
+    let mut stack = vec![(root, false)];
+    while let Some((id, post)) = stack.pop() {
+        let i = id.as_u32() as usize;
+        let Some(node) = arena.get(i) else {
+            continue;
+        };
+        if post {
+            if visitor.visit_post(node) == VisitResult::Stop {
+                return;
+            }
+            continue;
         }
+        if std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        match visitor.visit_pre(node) {
+            VisitResult::Continue => {}
+            VisitResult::SkipChildren => continue,
+            VisitResult::Stop => return,
+        }
+        stack.push((id, true));
+        stack.extend(node.children.iter().rev().map(|&c| (c, false)));
     }
-
-    visitor.visit_post(node)
 }
 
 /// A visitor that collects all node IDs in pre-order.
@@ -75,7 +81,7 @@ impl Visitor for Collector {
     }
 }
 
-/// A visitor that counts nodes by kind name.
+/// A visitor that counts the nodes it visits.
 pub struct NodeCounter {
     pub count: usize,
 }
@@ -184,8 +190,6 @@ mod tests {
             }
         }
         let arena = build_simple_tree();
-        let mut collector = Collector::new();
-        // Need to use a combined approach
         let mut skipper = SkipFn;
         walk(&arena, NodeId::new(0), &mut skipper);
         // Module + Function (block skipped)

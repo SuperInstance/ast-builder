@@ -1,7 +1,9 @@
 //! AST transformation utilities.
 
 use crate::builder::AstBuilder;
+use crate::error::AstError;
 use crate::node::{NodeId, NodeKind};
+use crate::traversal::{Traversal, TraversalOrder};
 
 /// A transformation that can modify an AST.
 pub trait Transform {
@@ -9,57 +11,55 @@ pub trait Transform {
     fn transform(&self, builder: &mut AstBuilder, id: NodeId) -> NodeId;
 }
 
-/// A transformation that replaces all literals with a new value.
+/// Replaces the value of every literal in the subtree, in place.
 pub struct ReplaceLiterals {
     pub new_value: String,
 }
 
 impl Transform for ReplaceLiterals {
     fn transform(&self, builder: &mut AstBuilder, id: NodeId) -> NodeId {
-        let kind = builder.get(id).map(|n| n.kind.clone());
-        let Some(kind) = kind else { return id };
-
-        if let NodeKind::Literal { .. } = &kind {
-            let children = builder
-                .get(id)
-                .map(|n| n.children.clone())
-                .unwrap_or_default();
-            let new_id = builder.literal(&self.new_value);
-            for child in children {
-                builder.add_child(new_id, child);
+        let ids = Traversal::new(builder.arena(), id, TraversalOrder::PreOrder).collect();
+        for n in ids {
+            if let Some(node) = builder.get_mut(n) {
+                if let NodeKind::Literal { value } = &mut node.kind {
+                    value.clone_from(&self.new_value);
+                }
             }
-            new_id
-        } else {
-            id
         }
+        id
     }
 }
 
-/// A transformation that wraps each function's non-block children in a block.
+/// Puts the children of a function that has no block into a new block.
+/// The function keeps its id, so its parent still points at it.
 pub struct EnsureBlock;
 
 impl Transform for EnsureBlock {
     fn transform(&self, builder: &mut AstBuilder, id: NodeId) -> NodeId {
-        let info = builder
-            .get(id)
-            .map(|n| (n.kind.clone(), n.children.clone()));
-        let Some((kind, children)) = info else {
+        let Some(node) = builder.get(id) else {
             return id;
         };
-
-        if let NodeKind::Function { name } = &kind {
-            let has_block = children
+        if !node.is_function()
+            || node
+                .children
                 .iter()
-                .any(|&c| matches!(builder.get(c).map(|n| &n.kind), Some(NodeKind::Block)));
-            if !has_block {
-                let block = builder.block();
-                let func = builder.function(name);
-                builder.add_child(func, block);
-                for child in children {
-                    builder.add_child(block, child);
-                }
-                return func;
+                .any(|&c| matches!(builder.get(c).map(|n| &n.kind), Some(NodeKind::Block)))
+        {
+            return id;
+        }
+        let block = builder.block();
+        let children = match builder.get_mut(id) {
+            Some(f) => std::mem::replace(&mut f.children, vec![block]),
+            None => return id,
+        };
+        for &child in &children {
+            if let Some(c) = builder.get_mut(child) {
+                c.parent = Some(block);
             }
+        }
+        if let Some(b) = builder.get_mut(block) {
+            b.parent = Some(id);
+            b.children = children;
         }
         id
     }
@@ -75,16 +75,34 @@ pub fn apply_transform(
 }
 
 /// Deep-clone a subtree from one builder into another, returning the new root ID.
-pub fn deep_clone(target: &mut AstBuilder, source: &AstBuilder, id: NodeId) -> NodeId {
-    let node = source.get(id).unwrap();
-    let kind = node.kind.clone();
-    let children = node.children.clone();
-    let new_id = target.alloc(kind);
-    for child in children {
-        let new_child = deep_clone(target, source, child);
-        target.add_child(new_id, new_child);
+///
+/// An unknown id, or a node reached twice, is an error. `target` is then unchanged.
+pub fn deep_clone(
+    target: &mut AstBuilder,
+    source: &AstBuilder,
+    id: NodeId,
+) -> Result<NodeId, AstError> {
+    let mut seen = std::collections::HashSet::new();
+    let mut stack = vec![id];
+    let mut order = Vec::new();
+    while let Some(old) = stack.pop() {
+        let node = source.get(old).ok_or(AstError::UnknownNode(old))?;
+        if !seen.insert(old) {
+            return Err(AstError::HasParent(old));
+        }
+        order.push(node);
+        stack.extend(node.children.iter().rev());
     }
-    new_id
+    let mut new_ids = std::collections::HashMap::new();
+    for node in &order {
+        new_ids.insert(node.id, target.alloc(node.kind.clone()));
+    }
+    for node in &order {
+        for child in &node.children {
+            target.add_child(new_ids[&node.id], new_ids[child])?;
+        }
+    }
+    Ok(new_ids[&id])
 }
 
 #[cfg(test)]
@@ -97,8 +115,8 @@ mod tests {
         let lit = b.literal("0");
         let id_node = b.ident("x");
         let binop = b.binary_op("+");
-        b.add_child(binop, lit);
-        b.add_child(binop, id_node);
+        b.add_child(binop, lit).unwrap();
+        b.add_child(binop, id_node).unwrap();
 
         let transform = ReplaceLiterals {
             new_value: "1".into(),
@@ -124,10 +142,10 @@ mod tests {
         let mut b = AstBuilder::new();
         let root = b.module();
         let func = b.function("f");
-        b.add_child(root, func);
+        b.add_child(root, func).unwrap();
 
         let mut b2 = AstBuilder::new();
-        let cloned = deep_clone(&mut b2, &b, root);
+        let cloned = deep_clone(&mut b2, &b, root).unwrap();
         assert_eq!(b2.get(cloned).unwrap().child_count(), 1);
     }
 
@@ -150,7 +168,7 @@ mod tests {
         let mut b = AstBuilder::new();
         let func = b.function("f");
         let stmt = b.var_decl("x");
-        b.add_child(func, stmt);
+        b.add_child(func, stmt).unwrap();
 
         let transform = EnsureBlock;
         let new_func = transform.transform(&mut b, func);
