@@ -11,6 +11,9 @@ Typed AST construction with visitor pattern and tree traversal for compiler infr
 - **Transformations** — Modify or clone subtrees
 - **Zero dependencies** — Pure `std` implementation
 
+`add_child` refuses an unknown id, a second parent and a cycle. The built-in
+transforms edit the tree in place, so node ids stay the same.
+
 ## License
 
 MIT

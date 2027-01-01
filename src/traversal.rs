@@ -32,64 +32,79 @@ impl<'a> Traversal<'a> {
         }
     }
 
+    // Loops, not recursion: a deep tree must not overflow the stack. Each node
+    // is visited once, so a hand-edited cycle cannot loop. Unknown ids are skipped.
     fn collect_preorder(&self) -> Vec<NodeId> {
         let mut result = Vec::new();
-        self.preorder_recursive(self.root, &mut result);
-        result
-    }
-
-    fn preorder_recursive(&self, id: NodeId, result: &mut Vec<NodeId>) {
-        let Some(node) = self.arena.get(id.as_u32() as usize) else { return };
-        result.push(id);
-        for &child in &node.children {
-            self.preorder_recursive(child, result);
+        let mut seen = vec![false; self.arena.len()];
+        let mut stack = vec![self.root];
+        while let Some(id) = stack.pop() {
+            let i = id.as_u32() as usize;
+            let Some(node) = self.arena.get(i) else {
+                continue;
+            };
+            if std::mem::replace(&mut seen[i], true) {
+                continue;
+            }
+            result.push(id);
+            stack.extend(node.children.iter().rev());
         }
+        result
     }
 
     fn collect_postorder(&self) -> Vec<NodeId> {
         let mut result = Vec::new();
-        self.postorder_recursive(self.root, &mut result);
-        result
-    }
-
-    fn postorder_recursive(&self, id: NodeId, result: &mut Vec<NodeId>) {
-        let Some(node) = self.arena.get(id.as_u32() as usize) else { return };
-        for &child in &node.children {
-            self.postorder_recursive(child, result);
+        let mut seen = vec![false; self.arena.len()];
+        let mut stack = vec![(self.root, false)];
+        while let Some((id, done)) = stack.pop() {
+            if done {
+                result.push(id);
+                continue;
+            }
+            let i = id.as_u32() as usize;
+            let Some(node) = self.arena.get(i) else {
+                continue;
+            };
+            if std::mem::replace(&mut seen[i], true) {
+                continue;
+            }
+            stack.push((id, true));
+            stack.extend(node.children.iter().rev().map(|&c| (c, false)));
         }
-        result.push(id);
+        result
     }
 
     fn collect_bfs(&self) -> Vec<NodeId> {
         let mut result = Vec::new();
-        let mut queue = std::collections::VecDeque::new();
-        queue.push_back(self.root);
+        let mut seen = vec![false; self.arena.len()];
+        let mut queue = std::collections::VecDeque::from([self.root]);
         while let Some(id) = queue.pop_front() {
-            let Some(node) = self.arena.get(id.as_u32() as usize) else { continue };
-            result.push(id);
-            for &child in &node.children {
-                queue.push_back(child);
+            let i = id.as_u32() as usize;
+            let Some(node) = self.arena.get(i) else {
+                continue;
+            };
+            if std::mem::replace(&mut seen[i], true) {
+                continue;
             }
+            result.push(id);
+            queue.extend(node.children.iter());
         }
         result
     }
 
     /// Returns the depth of the tree.
     pub fn depth(&self) -> usize {
-        self.depth_recursive(self.root)
-    }
-
-    fn depth_recursive(&self, id: NodeId) -> usize {
-        let Some(node) = self.arena.get(id.as_u32() as usize) else { return 0 };
-        if node.children.is_empty() {
-            return 1;
+        let mut level = vec![0; self.arena.len()];
+        for id in self.collect_postorder() {
+            let i = id.as_u32() as usize;
+            let below = self.arena[i]
+                .children
+                .iter()
+                .filter_map(|c| level.get(c.as_u32() as usize))
+                .max();
+            level[i] = 1 + below.copied().unwrap_or(0);
         }
-        node.children
-            .iter()
-            .map(|&c| self.depth_recursive(c))
-            .max()
-            .unwrap_or(0)
-            + 1
+        level.get(self.root.as_u32() as usize).copied().unwrap_or(0)
     }
 
     /// Count total nodes.
@@ -102,7 +117,6 @@ impl<'a> Traversal<'a> {
 mod tests {
     use super::*;
     use crate::builder::AstBuilder;
-    use crate::node::NodeKind;
 
     fn build_tree() -> (AstBuilder, NodeId) {
         let mut b = AstBuilder::new();
@@ -110,9 +124,9 @@ mod tests {
         let func = b.function("f");
         let block = b.block();
         let stmt = b.var_decl("x");
-        b.add_child(root, func);
-        b.add_child(func, block);
-        b.add_child(block, stmt);
+        b.add_child(root, func).unwrap();
+        b.add_child(func, block).unwrap();
+        b.add_child(block, stmt).unwrap();
         (b, root)
     }
 
