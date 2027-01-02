@@ -15,3 +15,8 @@ pub use node::{AstNode, NodeId, NodeKind};
 pub use transform::Transform;
 pub use traversal::Traversal;
 pub use visitor::Visitor;
+
+/// Compiles and runs the README's examples as tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
