@@ -99,7 +99,7 @@ assert_eq!(print.0, "(+ x 1)");
 |---|---|
 | `.module()`, `.block()`, `.return_stmt()`, `.if_stmt()`, `.while_loop()` | a new node's `NodeId` |
 | `.function(name)`, `.var_decl(name)`, `.ident(name)`, `.literal(value)`, `.binary_op(op)`, `.unary_op(op)` | the same, with its text |
-| `.add_child(parent, child)` | `Result<(), AstError>`: `UnknownNode`, `HasParent` or `Cycle` |
+| `.add_child(parent, child)` | `Result<(), AstError>`: `AstError::UnknownNode(id)`, `HasParent(id)` or `Cycle(id)` |
 | `.get(id)`, `.get_mut(id)` | `Option` of an `AstNode` with `kind`, `children` and `parent` |
 | `.arena()` | all nodes, for `Traversal` and `walk` |
 | `Traversal::new(arena, root, order)` | then `.collect()`, `.depth()` or `.node_count()`. Orders: `PreOrder`, `PostOrder`, `BreadthFirst` |
